@@ -197,7 +197,7 @@ def rip(drivePath, workDir):
 	outputExt = os.environ[OUTPUT_VID_EXT]
 	outputDir = os.environ[OUTPUT_VID_DIR]
 	outputDir = os.path.join(outputDir, diskInfo.name)
-	if len(trackInfo) > 1 and diskInfo.season is not None:
+	if diskInfo.season is not None:
 		outputDir = os.path.join(outputDir, f'Season {diskInfo.season:02d}')
 	handbrakeArgs = os.environ[HANDBRAKE_ARGS].split()
 
