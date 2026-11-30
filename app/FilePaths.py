@@ -22,7 +22,7 @@ class FilePaths:
 		self.trackIndex = trackIndex
 		track = trackInfo[trackIndex]
 		self.ripFile = os.path.join(ripDir, track.filename)
-		fileName = f'{diskInfo.label} {track.label}' if len(trackInfo) > 1 else discInfo.name
+		fileName = f'{diskInfo.label} {track.label}' if len(trackInfo) > 1 else diskInfo.name
 		if diskInfo.season is not None and diskInfo.disc is not None and useCollectionNaming:
 			# If there is a disk and season number we can infer the episode number by assuming each disk has the same number of episodes
 			episode = ((diskInfo.disc - 1) * len(trackInfo)) + trackIndex + 1

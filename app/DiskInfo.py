@@ -29,12 +29,12 @@ class DiskInfo:
 			(r'[-_]+', ' '),
 			# Country codes
 			(r'\s+US(\s+|$)', ''), # TODO: More country codes
-			# The letter D or word DISC/DISK followed by a number
-			(r'\s+D(I?S[CK])?\s*\d+', ''),
-			# The letter S or word SEASON followed by a number
-			(r'\s+S(EASON)?\s*\d+', ''),
+			# The letter D or word DVD/DISC/DISK followed by a number
+			(r'\s+D((VD)|(I?SC)|(I?SK))?\s*\d+', ''),
+			# The letter S or word SEASON/SERIES followed by a number
+			(r'\s+S((EASON)|(ERIES))?\s*\d+', ''),
 			# Delux(e)/Collectors Edition
-			(r'((DELUXE?)|(COLLECTORS))\s*EDITION', ''),
+			(r'\s+((DELUXE?)|(COLLECTORS))\s*EDITION', ''),
 			# Parentheses/Brackets pairs
 			(r'\(\s*?\)', ''),
 			(r'\[\s*?\]', ''),
@@ -52,15 +52,15 @@ class DiskInfo:
 
 	@staticmethod
 	def __parseSeason(label):
-		seasonRegex = r'S(EASON)?[_\s]*(\d+)'
+		seasonRegex = r'[_\W]*S(EASON)?(ERIES)?[_\W]*(\d+)'
 		searchResult = re.search(seasonRegex, label, flags=re.IGNORECASE)
-		return int(searchResult.group(2)) if searchResult else None
+		return int(searchResult.group(3)) if searchResult else None
 
 	@staticmethod
 	def __parseDisc(label):
-		discRegex = r'D(I?S[CK])?[_\s]*(\d+)'
+		discRegex = r'[_\W]*(DV)?D(I?S[CK])?[_\W]*(\d+)'
 		searchResult = re.search(discRegex, label, flags=re.IGNORECASE)
-		return int(searchResult.group(2)) if searchResult else None
+		return int(searchResult.group(3)) if searchResult else None
 
 	@property
 	def label(self):
