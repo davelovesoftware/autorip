@@ -1,7 +1,7 @@
 FROM ubuntu:26.04 AS base
 
 # Install eject, udev, wget, and MakeMKV/Handbrake runtime dependencies
-RUN apt update && apt install -y eject udev wget python3 tini \
+RUN apt update && apt install -y eject udev wget python3 tini ffmpeg \
 # NOTE: libgl1-mesa-dev is a "transitional dummy package" - looks like soon even the dev package won't be supported and makemkv won't be compileable anymore
 	libass9 libavcodec62 libbz2-1.0 libc6 libdrm2 libexpat1 libfontconfig1 libfreetype6 libfribidi0 libgl1-mesa-dev \
 	libharfbuzz0b libjansson4 liblzma5 libmp3lame0 libnuma1 libogg0 libopus0 libsamplerate0 libspeex1 libtheora1 \
@@ -60,7 +60,7 @@ RUN cd /opt/src/makemkv/makemkv-oss && \
 FROM base AS final
 
 # Set runtime environment defaults
-ENV HANDBRAKE_ARGS="--markers --optimize --format av_mp4 -e x265 --multi-pass --turbo --quality 20 --audio-lang-list eng --all-audio --aencoder copy --audio-copy-mask dtshd,dts,aac,ac3 --audio-fallback aac --aq 20 --mixdown 5point1 --subtitle-lang-list eng --all-subtitles --subtitle-burned=none --subtitle-default=none --keep-subname --comb-detect --deinterlace"
+ENV HANDBRAKE_ARGS="--markers --optimize --format av_mp4 -e x265 --multi-pass --turbo --quality 20 --audio-lang-list eng --all-audio --aencoder copy --audio-copy-mask dtshd,dts,aac,ac3 --audio-fallback aac --aq 20 --mixdown 5point1 --subtitle-lang-list eng --all-subtitles --subtitle-burned=none --subtitle-default=none --keep-subname"
 ENV OUTPUT_VID_DIR="/mnt/video"
 ENV OUTPUT_VID_EXT=".mp4"
 ENV DEVICE_FILTER="/dev/sr\d+"

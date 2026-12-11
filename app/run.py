@@ -20,6 +20,191 @@ DEVICE_FILTER = 'DEVICE_FILTER'
 # The stop event to kill the main thread
 stop = threading.Event()
 
+# determineInterlacing Return codes
+CODE_UNKNOWN = 0
+CODE_PROGRESSIVE = 1
+CODE_INTERLACED = 2
+CODE_TELECINE = 3
+
+def ffmpegParse(results, stream):
+	# Min/max thresholds for telecine/interlacing detection
+	MIN_FREQUENCY_INTERLACE = 0.9
+	MIN_FREQUENCY_PROGRESSIVE = 0.9
+	MIN_FREQUENCY_TELECINE = 0.9
+	MIN_RATIO_TELECINE_SINGLE_PI = 1.4
+	MAX_RATIO_TELECINE_SINGLE_PI = 1.6
+	MIN_RATIO_TELECINE_REPEAT_PI = 1.0
+	MIN_RATIO_TELECINE_REPEAT_PI = 1.4
+	MIN_RATIO_TELECINE_REPEAT_TFFBFF = 0.9
+	MAX_RATIO_TELECINE_REPEAT_TFFBFF = 1.1
+
+	repeatedFieldsNeither = 0
+	repeatedFieldsTff = 0
+	repeatedFieldsBff = 0
+	singleFramesTff = 0
+	singleFramesBff = 0
+	singleFramesProgressive = 0
+	multiFramesTff = 0
+	multiFramesBff = 0
+	multiFramesProgressive = 0
+	multiFramesUndetermined = 0
+
+	# Use ffmpeg output to find hard telecine or regular interlacing
+	repeatRegex = r'Repeated Fields:.+Neither:\s+(\d+).+Top:\s+(\d+).+Bottom:\s+(\d+)'
+	singleRegex = r'Single frame detection:.+TFF:\s+(\d+).+BFF:\s+(\d+).+Progressive:\s+(\d+)'
+	multiRegex = r'Multi frame detection:.+TFF:\s+(\d+).+BFF:\s+(\d+).+Progressive:\s+(\d+).+Undetermined:\s+(\d+)'
+	for line in stream:
+		line = line.decode().strip()
+
+		# Look for telecine
+		searchResult = re.search(repeatRegex, line)
+		if searchResult is not None:
+			repeatedFieldsNeither = float(searchResult.group(1))
+			repeatedFieldsTff = float(searchResult.group(2))
+			repeatedFieldsBff = float(searchResult.group(3))
+			continue
+
+		searchResult = re.search(singleRegex, line)
+		if searchResult is not None:
+			singleFramesTff = float(searchResult.group(1))
+			singleFramesBff = float(searchResult.group(2))
+			singleFramesProgressive = float(searchResult.group(3))
+			continue
+
+		searchResult = re.search(multiRegex, line)
+		if searchResult is not None:
+			multiFramesTff = float(searchResult.group(1))
+			multiFramesBff = float(searchResult.group(2))
+			multiFramesProgressive = float(searchResult.group(3))
+			multiFramesUndetermined = float(searchResult.group(4))
+			continue
+
+	if repeatedFieldsTff != 0 and repeatedFieldsBff != 0 and repeatedFieldsNeither != 0:
+		# Detect telecine from repeated frames
+		repeatedFieldsRatioTffBff = repeatedFieldsTff / repeatedFieldsBff
+		if repeatedFieldsRatioTffBff > MIN_RATIO_TELECINE_REPEAT_TFFBFF and repeatedFieldsRatioTffBff < MAX_RATIO_TELECINE_REPEAT_TFFBFF:
+			# The TFF-BFF ratio seems telecined, check the P=I ratio
+			repeatedFieldsRatioPi = repeatedFieldsNeither / (repeatedFieldsTff + repeatedFieldsBff)
+			if repeatedFieldsRatioPi > MIN_RATIO_TELECINE_REPEAT_PI and repeatedFieldsRatioPi < MAX_RATIO_TELECINE_REPEAT_PI:
+				print('>>>- Found telecine.')
+				results['code'] = CODE_TELECINE
+				return
+
+	singleFramesInterlaced = singleFramesTff + singleFramesBff
+	if singleFramesInterlaced > 0 and singleFramesProgressive > 0:
+		# Detect telecine from single frames
+		singleFramesRatioPi = singleFramesProgressive / singleFramesInterlaced
+		if singleFramesRatioPi > MIN_RATIO_TELECINE_SINGLE_PI and singleFramesRatioPi < MAX_RATIO_TELECINE_SINGLE_PI:
+			print('>>>- Found telecine.')
+			results['code'] = CODE_TELECINE
+			return
+
+	multiFramesInterlaced = multiFramesTff + multiFramesBff
+	multiFramesTotal = multiFramesInterlaced + multiFramesProgressive + multiFramesUndetermined
+
+	if (multiFramesInterlaced / multiFramesTotal) > MIN_FREQUENCY_INTERLACE:
+		print('>>>- Found interlacing.')
+		results['code'] = CODE_INTERLACED
+		return
+
+	if (multiFramesProgressive / multiFramesTotal) > MIN_FREQUENCY_PROGRESSIVE:
+		print('>>>- Found progressive video.')
+		results['code'] = CODE_PROGRESSIVE
+		return
+
+	# Couldn't figure it out withg any reasonable accuracy
+	print('WARNING Unable to detect interlaced vs progressive video.')
+	results['code'] = CODE_UNKNOWN
+
+def ffprobeParse(results, stream):
+	framesTotal = 0
+	framesRepeat = 0
+	framesInterlaced = 0
+
+	# Min/max thresholds for telecine/interlacing detection
+	MIN_FREQUENCY_INTERLACE = 0.9
+	MIN_FREQUENCY_TELECINE_REPEAT = 0.32
+	MAX_FREQUENCY_TELECINE_REPEAT = 0.42
+
+	# Use the ffprobe output to detect soft telecine (repeated progressive frames in interlaced video)
+	for line in stream:
+		line = line.decode().strip()
+		if line.startswith('media_type=video'):
+			framesTotal = framesTotal + 1
+		if line == 'repeat_pict=1':
+			framesRepeat = framesRepeat + 1
+		if line == 'interlaced_frame=1':
+			framesInterlaced = framesInterlaced + 1
+
+	# Determine the repeat and interlacing frequency
+	repeatFrequency = framesRepeat / framesTotal
+	interlaceFrequency = framesInterlaced / framesTotal
+
+	# Detect (soft) telecine
+	if repeatFrequency > MIN_FREQUENCY_TELECINE_REPEAT and repeatFrequency < MAX_FREQUENCY_TELECINE_REPEAT:
+		print('>>>- Found telecine')
+		results['code'] = CODE_TELECINE
+		return
+
+	# Detect (properly tagged) interlacing
+	if interlacFrequency > MIN_FREQUENCY_INTERLACE:
+		print('>>>- Found interlacing.')
+		results['code'] = CODE_INTERLACED
+		return
+
+	results['code'] = CODE_UNKNOWN
+
+def determineInterlacing(input):
+	# Sampling limits
+	SAMPLE_SECONDS = 300 # 5 minutes
+
+	# First check for a 3:2 ratio of progressive/interlaced frames (telecine)
+	print(f'>>> Checking for interlacing/telecine in {input} via ffprobe.')
+	ffprobeProc = subprocess.Popen(['ffprobe', '-read_intervals', f'%+{SAMPLE_SECONDS}', '-show_frames', input], stdout=subprocess.PIPE)
+
+	results = {}
+
+	# Start a thread to process the ffprobe output
+	ffprobeThread = threading.Thread(target=ffprobeParse, args=(results, ffprobeProc.stdout))
+	ffprobeThread.start()
+
+	# Wait for the process and the thread to finish
+	ffprobeResult = ffprobeProc.wait()
+	ffprobeThread.join()
+
+	# Handle ffprobe results, if a clear determination was made then return that
+	if ffprobeResult == 0:
+		if 'code' in results:
+			if results['code'] != CODE_UNKNOWN:
+				return results['code']
+	else:
+		print(f'WARNING ffprobe failed, code: {ffprobeResult}.')
+
+	# ffprobe not detecting interlacing doesn't mean the video is progressive
+	# so at this point we need to use ffmpeg's idet filter
+
+	# Run ffmpeg's idet filter
+	print(f'>>> Checking for interlacing/telecine in {input} via ffmpeg idet.')
+	ffmpegProc = subprocess.Popen(['ffmpeg', '-an', '-sn', '-dn', '-i', input, '-filter:v', 'idet', '-t' , str(SAMPLE_SECONDS), '-f', 'null', '-'], stderr=subprocess.PIPE)
+
+	# Start a thread to process the ffmpeg output
+	ffmpegThread = threading.Thread(target=ffmpegParse, args=(results, ffmpegProc.stderr))
+	ffmpegThread.start()
+
+	# Wait for the ffmpeg proc and thread
+	ffmpegResult = ffmpegProc.wait()
+	ffmpegThread.join()
+
+	# Handle ffmpeg results, and just return that (there's nothing else to fall back on)
+	if ffmpegResult == 0:
+		if 'code' in results:
+			if results['code'] != CODE_UNKNOWN:
+				return results['code']
+	else:
+		print(f'WARNING ffmpeg failed, code: {ffprobeResult}.')
+		return CODE_UNKOWN
+
+
 def filterStream(input, output, filterPattern, invert=False):
 
 	line = []
@@ -221,9 +406,24 @@ def rip(drivePath, workDir):
 
 	# Step 3: Transcode each file in the track list
 	for path in paths:
+		# Step 3.1: Determine interlacing
+		interlacing = determineInterlacing(paths[0].ripFile)
+
+		handbrakeInterlacing = []
+		if interlacing == CODE_PROGRESSIVE:
+			print('>>> Detected progressive video, turing off all deinterlacing filters.')
+			handbrakeInterlacing = ['--no-comb-detect', '--no-decomb', '--no-detelecine', '--no-deinterlace']
+		elif interlacing == CODE_INTERLACED or interlacing == CODE_TELECINE:
+			print('>>> Detected interlaced or telecined video, using "--no-comb-detect --decomb".')
+			handbrakeInterlacing = ['--no-comb-detect', '--decomb']
+		else:
+			print('WARNING: Unable to determine interlace vs progressive, using "--comb-detect --decomb".')
+			handbrakeInterlacing = ['--comb-detect', '--decomb']
+
 		# Run Handbrake
 		print(f'>>> Transcoding {path.ripFile} to {path.transcodeFile} using HandBrake...')
 		handbrakeCmd = ['HandBrakeCLI', '-i', path.ripFile, '-o', path.transcodeFile]
+		handbrakeCmd.extend(handbrakeInterlacing)
 		handbrakeCmd.extend(handbrakeArgs)
 		handbrakeProc = subprocess.Popen(handbrakeCmd, stdout=subprocess.PIPE)
 
