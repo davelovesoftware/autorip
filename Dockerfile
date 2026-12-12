@@ -10,11 +10,6 @@ RUN apt update && apt install -y eject udev wget python3 tini \
 # STAGE: build
 FROM base AS build
 
-# Build variables
-ARG VERSION_HANDBRAKE=1.11.x
-ARG VERSION_MAKEMKV=2.0.0
-ARG JOB_COUNT=4
-
 # Install MakeMKV/Handbrake build dependencies
 RUN apt install -y \
 	autoconf automake build-essential cargo cargo-c cmake git libass-dev libavcodec-dev libbz2-dev libc6-dev libdrm-dev \
@@ -23,24 +18,34 @@ RUN apt install -y \
 	libtool libtool-bin libturbojpeg0-dev libva-dev libvorbis-dev libvpx-dev libx11-dev libx264-dev libxml2-dev m4 make \
 	meson nasm ninja-build patch pkg-config qtbase5-dev rustc tar zlib1g-dev
 
+# HandBrake version to build
+ARG VERSION_HANDBRAKE=1.11.x
+
 # Get Handbrake source
 RUN mkdir -p /opt/src && \
 	cd /opt/src && \
 	git clone --branch $VERSION_HANDBRAKE https://github.com/HandBrake/HandBrake.git
 
-# Get Makemkv source
-RUN mkdir -p /opt/src/makemkv && \
-	cd /opt/src/makemkv && \
-	wget https://www.makemkv.com/download/makemkv-oss-$VERSION_MAKEMKV.tar.gz && \
-	wget https://www.makemkv.com/download/makemkv-bin-$VERSION_MAKEMKV.tar.gz && \
-	tar -xpf makemkv-oss-$VERSION_MAKEMKV.tar.gz && \
-	tar -xpf makemkv-bin-$VERSION_MAKEMKV.tar.gz && \
-	mv makemkv-oss-$VERSION_MAKEMKV makemkv-oss && \
-	mv makemkv-bin-$VERSION_MAKEMKV makemkv-bin
+# Number of jobs to run in parallel during HandBrake builds
+ARG JOB_COUNT=4
 
 # Build Handbrake from source
 RUN cd /opt/src/HandBrake && \
 	./configure --launch-jobs=$JOB_COUNT --launch --disable-gtk --enable-qsv --enable-libdovi --enable-fdk-aac
+
+# MakeMKV version to build
+ARG VERSION_MAKEMKV_OSS=2.1.1
+ARG VERSION_MAKEMKV_BIN=2.1.0
+
+# Get Makemkv source
+RUN mkdir -p /opt/src/makemkv && \
+	cd /opt/src/makemkv && \
+	wget https://www.makemkv.com/download/makemkv-oss-$VERSION_MAKEMKV_OSS.tar.gz && \
+	wget https://www.makemkv.com/download/makemkv-bin-$VERSION_MAKEMKV_BIN.tar.gz && \
+	tar -xpf makemkv-oss-$VERSION_MAKEMKV_OSS.tar.gz && \
+	tar -xpf makemkv-bin-$VERSION_MAKEMKV_BIN.tar.gz && \
+	mv makemkv-oss-$VERSION_MAKEMKV_OSS makemkv-oss && \
+	mv makemkv-bin-$VERSION_MAKEMKV_BIN makemkv-bin
 
 # Build MakeMKV from source
 RUN cd /opt/src/makemkv/makemkv-oss && \
