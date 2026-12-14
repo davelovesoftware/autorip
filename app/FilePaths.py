@@ -15,17 +15,25 @@ class FilePaths:
 	def __repr__(self):
 		return f'Track Index: {self.trackIndex}\n* Rip Dir: {self.ripDir}\n* Transcode Dir: {self.transcodeDir}\n* Rip File: {self.ripFile}\n* Transcode File: {self.transcodeFile}\n* Output File: {self.outputFile}'
 
-	def buildPaths(self, ripDir, transcodeDir, outputDir, outputExt, diskInfo, trackInfo, trackIndex, useCollectionNaming):
+	def buildPaths(self, ripDir, transcodeDir, outputDir, outputExt, diskInfo, trackInfo, trackIndex):
 		self.ripDir = ripDir
 		self.transcodeDir = transcodeDir
 		self.outputDir = outputDir
 		self.trackIndex = trackIndex
-		track = trackInfo[trackIndex]
-		self.ripFile = os.path.join(ripDir, track.filename)
-		fileName = f'{diskInfo.label} {track.label}' if len(trackInfo) > 1 else diskInfo.name
-		if diskInfo.season is not None and diskInfo.disc is not None and useCollectionNaming:
-			# If there is a disk and season number we can infer the episode number by assuming each disk has the same number of episodes
-			episode = ((diskInfo.disc - 1) * len(trackInfo)) + trackIndex + 1
-			fileName = f'{diskInfo.name} S{diskInfo.season:02d}E{episode:02d}'
+		self.ripFile = os.path.join(ripDir, trackInfo.filename)
+
+		fileName = diskInfo.name
+		if diskInfo.season is not None:
+			fileName = fileName + f' S{diskInfo.season:02d}'
+		if diskInfo.disc is not None:
+			fileName = fileName + f' D{diskInfo.disc:02d}'
+		if trackInfo.label is not None:
+			fileName = fileName + f' {trackInfo.label}'
+		fileName = fileName + f' T{trackInfo.id:02d}'
+
+		path = diskInfo.name
+		if diskInfo.season is not None:
+			path = os.path.join(path, f'Season {diskInfo.season:02d}')
+
 		self.transcodeFile = os.path.join(transcodeDir, fileName) + outputExt
-		self.outputFile = os.path.join(outputDir, fileName) + outputExt
+		self.outputFile = os.path.join(outputDir, path, fileName) + outputExt
