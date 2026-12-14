@@ -359,11 +359,10 @@ def rip(drivePath, workDir):
 	# Sort tracks by length descending
 	trackInfo.sort(key=lambda x: x.duration, reverse=True)
 
-	# Determine if there are multiple titles
+	# Determine if there is a combined track that must be removed
 	OFFSET = 0.01
 	totalLength = trackInfo[0].duration
 	if len(trackInfo) > 2:
-		print(f'>>>- Multiple titles detected.')
 		totalLength = sum(map(lambda x: x.duration, trackInfo[1:]))
 		min = totalLength - (totalLength * OFFSET)
 		max = totalLength + (totalLength * OFFSET)
@@ -371,26 +370,20 @@ def rip(drivePath, workDir):
 			# The longest track is actually just all the "real" tracks combined
 			print(f'>>>-- Combined track detected (track {trackInfo[0].id}), skipping.')
 			trackInfo = trackInfo[1:]
-		# Sort by title id to ensure earlier tracks remain earlier (undo the sort by length)
-		trackInfo.sort(key=lambda x: x.id)
-	else:
-		# There may be multiple titles in a single-title disk (like extras)
-		trackInfo = trackInfo[:1]
-		print('>>>- Single title detected.')
+
+	# Sort by title id to ensure earlier tracks remain earlier (undo the sort by length)
+	trackInfo.sort(key=lambda x: x.id)
 
 	# Get the extension and output directory
 	outputExt = os.environ[OUTPUT_VID_EXT]
 	outputDir = os.environ[OUTPUT_VID_DIR]
-	outputDir = os.path.join(outputDir, diskInfo.name)
-	if diskInfo.season is not None:
-		outputDir = os.path.join(outputDir, f'Season {diskInfo.season:02d}')
 	handbrakeArgs = os.environ[HANDBRAKE_ARGS].split()
 
 	# Generate all the paths for every track
 	paths = []
 	for i in range(len(trackInfo)):
 		paths.append(FilePaths.FilePaths())
-		paths[i].buildPaths(ripDir, transcodeDir, outputDir, outputExt, diskInfo, trackInfo, i, totalLength >= COLLECTION_MINLENGTH)
+		paths[i].buildPaths(ripDir, transcodeDir, outputDir, outputExt, diskInfo, trackInfo[i], i)
 	print(f'>>> Built paths:\n{"\n".join(map(lambda x: str(x), paths))}')
 
 	# Step 2: Run MakeMKV
