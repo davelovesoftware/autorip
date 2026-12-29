@@ -60,7 +60,10 @@ RUN cd /opt/src/makemkv/makemkv-oss && \
 FROM base AS final
 
 # Set runtime environment defaults
-ENV HANDBRAKE_ARGS="--markers --optimize --format av_mp4 -e x265 --multi-pass --turbo --quality 20 --audio-lang-list eng --all-audio --aencoder copy --audio-copy-mask dtshd,dts,aac,ac3 --audio-fallback aac --aq 20 --mixdown 5point1 --subtitle-lang-list eng --all-subtitles --subtitle-burned=none --subtitle-default=none --keep-subname"
+ENV HANDBRAKE_ARGS="--markers --optimize --format av_mp4 -e x265 --multi-pass --turbo --audio-lang-list eng --all-audio --aencoder copy --audio-copy-mask dtshd,dts,aac,ac3 --audio-fallback aac --aq 22 --mixdown 5point1 --subtitle-lang-list eng --all-subtitles --subtitle-burned=none --subtitle-default=none --keep-subname"
+ENV HANDBRAKE_ARGS_SD="--quality 18 --chroma-smooth=stronger --deblock=strong --nlmeans=strong --nlmeans-tune tape --lapsharp=medium"
+ENV HANDBRAKE_ARGS_HD="--quality 21 --chroma-smooth=medium --deblock=medium --nlmeans=light"
+ENV HANDBRAKE_ARGS_UHD="--quality 25"
 ENV OUTPUT_VID_DIR="/mnt/video"
 ENV OUTPUT_VID_EXT=".mp4"
 ENV DEVICE_FILTER="/dev/sr\d+"

@@ -25,6 +25,7 @@ services:
       - /etc/localtime:/etc/localtime:ro
       - /usr/share/zoneinfo/America/New_York:/etc/timezone:ro
       - /run/udev:/run/udev:ro
+      - ./app:/opt/autorip/app
     environment:
       - TZ=America/New_York
     restart: unless-stopped

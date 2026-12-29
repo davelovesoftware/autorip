@@ -15,6 +15,9 @@ COLLECTION_MINLENGTH = 6000 # 100 minutes
 OUTPUT_VID_DIR = 'OUTPUT_VID_DIR'
 OUTPUT_VID_EXT = 'OUTPUT_VID_EXT'
 HANDBRAKE_ARGS = 'HANDBRAKE_ARGS'
+HANDBRAKE_ARGS_SD = 'HANDBRAKE_ARGS_SD'
+HANDBRAKE_ARGS_HD = 'HANDBRAKE_ARGS_HD'
+HANDBRAKE_ARGS_UHD = 'HANDBRAKE_ARGS_UHD'
 DEVICE_FILTER = 'DEVICE_FILTER'
 
 # The stop event to kill the main thread
@@ -25,6 +28,23 @@ CODE_UNKNOWN = 0
 CODE_PROGRESSIVE = 1
 CODE_INTERLACED = 2
 CODE_TELECINE = 3
+
+def getDimensions(input):
+	# Get the dimensions via ffmpeg
+	print(f'>>> Getting video dimensions for {input}.')
+	ffprobeProc = subprocess.Popen(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0:s=x', input], stdout=subprocess.PIPE)
+	ffprobeResult = ffprobeProc.wait()
+
+	# Parse the output
+	for line in ffprobeProc.stdout:
+		line = line.decode().strip()
+		searchResult = re.search(r'(\d+)x(\d+)x?', line)
+		if searchResult is not None:
+			width = int(searchResult.group(1))
+			height = int(searchResult.group(2))
+			return (width, height)
+
+	return None
 
 def ffmpegParse(results, stream):
 	# Min/max thresholds for telecine/interlacing detection
@@ -378,6 +398,9 @@ def rip(drivePath, workDir):
 	outputExt = os.environ[OUTPUT_VID_EXT]
 	outputDir = os.environ[OUTPUT_VID_DIR]
 	handbrakeArgs = os.environ[HANDBRAKE_ARGS].split()
+	handbrakeArgsSd = os.environ[HANDBRAKE_ARGS_SD].split()
+	handbrakeArgsHd = os.environ[HANDBRAKE_ARGS_HD].split()
+	handbrakeArgsUhd = os.environ[HANDBRAKE_ARGS_UHD].split()
 
 	# Generate all the paths for every track
 	paths = []
@@ -399,24 +422,38 @@ def rip(drivePath, workDir):
 
 	# Step 3: Transcode each file in the track list
 	for path in paths:
-		# Step 3.1: Determine interlacing
-		interlacing = determineInterlacing(paths[0].ripFile)
+		handbrakeCmd = ['HandBrakeCLI', '-i', path.ripFile, '-o', path.transcodeFile]
 
-		handbrakeInterlacing = []
+		# Step 3.1: Determine interlacing
+		interlacing = determineInterlacing(path.ripFile)
+
 		if interlacing == CODE_PROGRESSIVE:
 			print('>>> Detected progressive video, turing off all deinterlacing filters.')
-			handbrakeInterlacing = ['--no-comb-detect', '--no-decomb', '--no-detelecine', '--no-deinterlace']
+			handbrakeCmd.extend(['--no-comb-detect', '--no-decomb', '--no-detelecine', '--no-deinterlace'])
 		elif interlacing == CODE_INTERLACED or interlacing == CODE_TELECINE:
 			print('>>> Detected interlaced or telecined video, using "--no-comb-detect --decomb".')
-			handbrakeInterlacing = ['--no-comb-detect', '--decomb']
+			handbrakeCmd.extend(['--no-comb-detect', '--decomb'])
 		else:
 			print('WARNING: Unable to determine interlace vs progressive, using "--comb-detect --decomb".')
-			handbrakeInterlacing = ['--comb-detect', '--decomb']
+			handbrakeCmd.extend(['--comb-detect', '--decomb'])
+
+		# Step 3.2: Determine video dimensions
+		dimensions = getDimensions(path.ripFile)
+		if dimensions is None:
+			print(f'ERROR: Failed to get video dimensions.')
+			return
+		if dimensions[1] < 500:
+			print(f'>>> Detected SD video (height {dimensions[1]} is less than 500).')
+			handbrakeCmd.extend(handbrakeArgsSd)
+		elif dimensions[1] < 1200:
+			print(f'>>> Detected HD video (height {dimensions[1]} is less than 1200).')
+			handbrakeCmd.extend(handbrakeArgsHd)
+		else:
+			print(f'>>> Detected UHD video (height {dimensions[1]} is greater than 1200).')
+			handbrakeCmd.extend(handbrakeArgsUhd)
 
 		# Run Handbrake
 		print(f'>>> Transcoding {path.ripFile} to {path.transcodeFile} using HandBrake...')
-		handbrakeCmd = ['HandBrakeCLI', '-i', path.ripFile, '-o', path.transcodeFile]
-		handbrakeCmd.extend(handbrakeInterlacing)
 		handbrakeCmd.extend(handbrakeArgs)
 		handbrakeProc = subprocess.Popen(handbrakeCmd, stdout=subprocess.PIPE)
 
